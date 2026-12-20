@@ -10,16 +10,24 @@ export function Maker(){
 		currentOwner.innerHTML=""
 	}
 	$.createRow=params=>{
-		params.flexDirection="row"
-		$.create(params)
+		if(typeof params==="string"){
+			if(!splitWithQuotes(params).includes("row"))params="row "+params
+		}else{
+			params.flexDirection="row"
+		}
+		return $.create(params)
 	}
 	$.createCol=params=>{
-		params.flexDirection="col"
-		$.create(params)
+		if(typeof params==="string"){
+			if(!splitWithQuotes(params).includes("col"))params="col "+params
+		}else{
+			params.flexDirection="col"
+		}
+		return $.create(params)
 	}
 	$.create=(params)=>{
 		if(typeof params==="string"&&params.startsWith("boilerplate")){
-			const [_,headerText,footerText]=splitWithQuotes(params)
+			const [_,headerText="Header",footerText="Footer"]=splitWithQuotes(params)
 			currentOwner.style="display:flex;flex-direction:column;margin:0;padding:0;"
 			$.create([
 				{tagName:"header",id:"header",text:trimQuotes(headerText)},
@@ -42,16 +50,16 @@ export function Maker(){
 		let		{width,height,fg,bg,text}=params // can be set via sh(shorthand)
 		const {owner,html,data}=params
 		const {transform}=params
-		const {input,select,multiCanvas}=params
+		const {input,select,textarea,multiCanvas}=params
 		const {style,draggable,contentEditable}=params
-		const {onmouseup,onkeyup,onkeydown,oninput,onchange}=params
-		const {caption}=params
+		const {onclick,onmouseup,onkeyup,onkeydown,oninput,onchange}=params
+		const {caption,attrs}=params
 		if(sh){ // shorthand string, example: "col <div> #id .class1 .class2 200x20 fg#f00 bg#fff 'Text'"
 			const shArr=splitWithQuotes(sh)
 			let arrClasses=[]
 			shArr.forEach(shVal=>{
 				if(shVal.startsWith("#"))id=shVal.substring(1) // if multiple, last will be used
-				if(shVal.startsWith("."))arrClasses.push(shVal)
+				if(shVal.startsWith(".")&&shVal.length>1)arrClasses.push(shVal)
 				if(isIntPairSeparatedByX(shVal))[width,height]=shVal.split("x");
 				if(shVal.startsWith("fg"))fg=shVal.substring(2)
 				if(shVal.startsWith("bg"))bg=shVal.substring(2)
@@ -72,23 +80,33 @@ export function Maker(){
 		}
 		if(input)tagName="input"
 		if(select)tagName="select"
+		if(textarea)tagName="textarea"
 		const div=document.createElement(tagName)
 		if(input){
 			const{type="text",value="",accept,settings}=input
 			div.type=type
-			if(type==="checkbox")div.checked=value
-			if(type==="text")div.value=value 
-			if(type==="range"){
+			if(type==="checkbox"){
+				div.checked=!!value
+			}else if(type==="range"){
 				if(Array.isArray(settings)){
 					const[startValue,min,max]=settings
 					if(min!==undefined)div.min=min
 					if(max!==undefined)div.max=max
 					if(startValue!==undefined)div.value=startValue
 				}
-			}
-			if(type==="file"){
+			}else if(type==="file"){
 				if(accept)div.accept=accept
+			}else if(type==="color"){
+				div.value=value||"#000000" // color inputs only accept #rrggbb
+			}else{
+				div.value=value
 			}
+		}
+		if(textarea){
+			const{value="",rows,cols}=textarea
+			div.value=value
+			if(rows!==undefined)div.rows=rows
+			if(cols!==undefined)div.cols=cols
 		}
 		if(select){
 			const{value,options,disabled=false}=select
@@ -101,18 +119,21 @@ export function Maker(){
 				elOption.textContent=option
 				div.appendChild(elOption)
 			})
-			div.value=value
+			if(value===undefined)div.selectedIndex=-1
+			if(value!==undefined)div.value=value
 			if(disabled)div.disabled=true
 		}
 		if(style)div.style=style //Specific .style further down will override this...
 		if(fg)div.style.color=fg
 		if(bg)div.style.backgroundColor=bg
 		if(id)div.id=id
-		if(cl)cl.trim().split(" ").forEach(clName=>div.classList.add(clName))
+		if(attrs)applyAttrs(div,attrs)
+		if(cl)cl.trim().split(" ").filter(Boolean).forEach(clName=>div.classList.add(clName))
 		if(text)div.textContent=text
 		if(html)div.innerHTML=html // security issue if user input is allowed
 		if(onmouseup)div.addEventListener("contextmenu",e=>e.preventDefault())
 		if(onmouseup)div.addEventListener("mouseup",onmouseup)
+		if(onclick)div.addEventListener("click",onclick)
 		if(oninput)div.addEventListener("input",oninput)
 		if(onkeyup)div.addEventListener("keyup",onkeyup)
 		if(onkeydown)div.addEventListener("keydown",onkeydown)
@@ -151,6 +172,77 @@ export function Maker(){
 		}
 		if(contentEditable)div.contentEditable=true
 		return div
+	}
+	// Where each attribute is valid. on:"*" = any element; otherwise a list of input types / tag names.
+	// type: expected JS value type ("number","boolean"); omitted = anything (string or number)
+	const textTypes=["text","password"]
+	const rangeTypes=["number","range"]
+	const attrRules={
+		placeholder:{on:[...textTypes,"number","textarea"]},
+		maxlength:{on:[...textTypes,"textarea"],type:"number"},
+		minlength:{on:[...textTypes,"textarea"],type:"number"},
+		pattern:{on:textTypes},
+		size:{on:[...textTypes],type:"number"},
+		min:{on:rangeTypes},
+		max:{on:rangeTypes},
+		step:{on:rangeTypes},
+		accept:{on:["file"]},
+		multiple:{on:["file","select"],type:"boolean"},
+		readonly:{on:[...textTypes,"number","textarea"],type:"boolean"},
+		required:{on:"*",type:"boolean"},
+		disabled:{on:"*",type:"boolean"},
+		autofocus:{on:"*",type:"boolean"},
+		autocomplete:{on:"*"},
+		inputmode:{on:"*"},
+		list:{on:[...textTypes,"number","color",...rangeTypes]},
+		name:{on:"*"},
+		title:{on:"*"},
+		tabindex:{on:"*",type:"number"},
+	}
+	// Forgiving: logs problems with console.log but still applies the attribute
+	const applyAttrs=(div,attrs)=>{
+		const kind=div.tagName==="INPUT"?div.type:div.tagName.toLowerCase()
+		for(let key in attrs){
+			const value=attrs[key]
+			const rule=attrRules[key]
+			if(!rule){
+				const guess=closestAttr(key)
+				console.log(`attrs: unknown attribute "${key}"`+(guess?` (did you mean "${guess}"?)`:""))
+			}else{
+				if(rule.on!=="*"&&!rule.on.includes(kind)){
+					console.log(`attrs: "${key}" has no effect on "${kind}" (valid on: ${rule.on.join(", ")})`)
+				}
+				if(rule.type==="boolean"&&typeof value!=="boolean"){
+					console.log(`attrs: "${key}" expects a boolean, got ${JSON.stringify(value)}`)
+				}
+				if(rule.type==="number"&&(typeof value==="boolean"||value===""||isNaN(Number(value)))){
+					console.log(`attrs: "${key}" expects a number, got ${JSON.stringify(value)}`)
+				}
+			}
+			if(value===false||value===undefined||value===null)continue // boolean off: attribute must be absent
+			div.setAttribute(key,value===true?"":value)
+		}
+	}
+	const closestAttr=word=>{
+		let best,bestDist=3 // only suggest when within 2 edits
+		Object.keys(attrRules).forEach(name=>{
+			const d=editDistance(word.toLowerCase(),name)
+			if(d<bestDist){bestDist=d;best=name}
+		})
+		return best
+	}
+	const editDistance=(a,b)=>{
+		const prev=Array.from({length:b.length+1},(_,i)=>i)
+		for(let i=1;i<=a.length;i++){
+			let diag=prev[0]
+			prev[0]=i
+			for(let j=1;j<=b.length;j++){
+				const tmp=prev[j]
+				prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diag+(a[i-1]===b[j-1]?0:1))
+				diag=tmp
+			}
+		}
+		return prev[b.length]
 	}
 	const getCaptionedDiv=(div,caption,marginBottom)=>{
 		const captionBox=document.createElement("div")
@@ -251,15 +343,20 @@ export function DialogHandler(maker){
 			getDialog().style.display="flex"
 			getDialog().addEventListener("close",e=>{
 				getDialog().style.display="" // let the browser hide the closed dialog
-				const inputElements=getDialog().querySelectorAll(`INPUT,SELECT`)
+				const inputElements=getDialog().querySelectorAll(`INPUT,SELECT,TEXTAREA`)
 				const inputData=[...inputElements].map(elm=>{
 					if(elm.type==="checkbox")return{id:elm.id,value:elm.checked}
 					const trimmed=elm.value?.trim()??''
-					const num=parseFloat(trimmed)					
-					return { // Return value as number if value is numeric
-						id:elm.id,
-						value:trimmed===''?'':(isNaN(num)?trimmed:num)
+					if(trimmed==='')return{id:elm.id,value:''}
+					if(elm.type==="number"||elm.type==="range"){ // numeric controls return numbers
+						const num=parseFloat(trimmed)
+						return{id:elm.id,value:isNaN(num)?trimmed:num}
 					}
+					if(elm.tagName==="SELECT"){ // numeric only if the text is exactly a number ("007" stays text)
+						const num=Number(trimmed)
+						return{id:elm.id,value:String(num)===trimmed?num:trimmed}
+					}
+					return{id:elm.id,value:trimmed} // text, color etc. stay strings
 				})
 				resolve({id,inputData,clickedButton})
 			},{once:true})
@@ -269,7 +366,7 @@ export function DialogHandler(maker){
 		create({owner:getDialog(),id:"dialogButtons",cl:"flexRow"})
 		own(dialogButtons)
 		for(let key in btns){
-			create({text:key,cl:"btn",onmouseup:e=>{
+			create({text:key,cl:"btn",onclick:e=>{
 				clickedButton=key // set before the handler runs, since it usually closes the dialog
 				btns[key](e)
 			}})

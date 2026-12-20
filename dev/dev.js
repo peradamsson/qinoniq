@@ -53,10 +53,14 @@ function App(){
           rows:[
             {text:"Test"},
             {height:25},
-            {caption:"text 1",input:{},id:"inp1"},
+            {caption:"text 1",input:{},id:"inp1",attrs:{placeholder:"Type here",maxlength:20}},
             {caption:"text 2",input:{},id:"inp2"},
             {caption:"range 1",input:{type:"range",settings:[5,2,12]},id:"range1"},
+            {caption:"textarea 1",textarea:{rows:4,cols:30},id:"ta1",attrs:{placeholder:"Multi-line text"}},
             {caption:"select 1",select:{options:["a","b","c"]},id:"sel1"},
+            {caption:"color 1",input:{type:"color",value:"#ff8800"},id:"color1"},
+            {caption:"number 1",input:{type:"number",value:5},id:"num1",attrs:{min:0,max:100,step:0.5}},
+            {caption:"password 1",input:{type:"password"},id:"pw1",attrs:{placeholder:"Password"}},
           ],
           btns:{ok:_=>closeDialog()},
         }

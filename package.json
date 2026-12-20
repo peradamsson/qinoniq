@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "type": "module",
   "main": "maker.js",
+  "scripts": {
+    "start": "npx serve . -l 3000"
+  },
   "exports": {
     ".": "./maker.js"
   },
